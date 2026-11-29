@@ -6,7 +6,8 @@
 
 - Только HTTPS, ATS без `NSAllowsArbitraryLoads` и без исключений доменов.
 - **Certificate pinning** как в Android: SPKI SHA-256 промежуточного и
-  корневого CA для `api-muzea.su`, `chat-muzea.su`, `auth.muzea.su`
+  корневого CA для `api-muzea.su`, `chat-muzea.su`, `auth.muzea.su`, а также
+  `api.muzea.su` и `chat.muzea.su`
   (`Muzea/Core/Networking/CertificatePin.swift`).
 - Пины проверяются через `URLSessionDelegate`; несовпадение отменяет запрос.
 - Перед проверкой пина delegate обязательно вызывает `SecTrustEvaluateWithError`:

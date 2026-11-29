@@ -1,7 +1,7 @@
 # Muzea backend contract (for the iOS client)
 
 Source of truth: backend repos
-`/home/dmitry/IdeaProjects/my/{makeup,chat,muzea-auth-service}` (audited 2026-11-16),
+`/home/dmitry/IdeaProjects/my/{makeup,chat,muzea-auth-service}` (audited 2026-11-29),
 cross-checked with the Android client. This document is normative for the iOS
 implementation; if it disagrees with old iOS code, this document wins.
 
@@ -12,8 +12,12 @@ implementation; if it disagrees with old iOS code, this document wins.
 | Service | Base URL | Purpose |
 |---|---|---|
 | IdP | `https://auth.muzea.su` | registration, email OTP, tokens, sessions, account delete |
-| Content | `https://api-muzea.su` | news, video, profile (makeup), reports |
-| Chat | `https://chat-muzea.su` | chats, messages, attachments, contacts, presence, GIF, push token |
+| Content | `https://api.muzea.su` | news, video, profile (makeup), reports |
+| Chat | `https://chat.muzea.su` | chats, messages, attachments, contacts, presence, GIF, push token |
+
+Старые `api-muzea.su` / `chat-muzea.su` остаются рабочими для старых сборок.
+`aud` в JWT по-прежнему `api-muzea` / `chat-muzea` — это идентификаторы
+аудитории, не hostname.
 
 Single identity: the **access JWT** issued by the IdP is accepted by both content
 and chat (JWKS at `https://auth.muzea.su/.well-known/jwks.json`). There is no
@@ -290,7 +294,7 @@ chatUuid, messageUuid, chatTitle, senderUuid, senderAvatar, chatAvatar`.
 
 ## 3. makeup-service (content)
 
-Base `https://api-muzea.su`. Bearer access JWT (`aud` must contain `api-muzea`).
+Base `https://api.muzea.su`. Bearer access JWT (`aud` must contain `api-muzea`).
 ⚠ Unauthenticated requests are **403**, not 401. Handled errors:
 `{timestamp,message,status}`; security denials are empty 403. Catch-all turns many
 bad requests into **500**.

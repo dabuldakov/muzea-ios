@@ -26,7 +26,7 @@ chat-логина. Следующий шаг — проверка входа н�
 - Swift 5.9, SwiftUI, iOS 16+
 - `URLSession` + `async/await` (без сторонних сетевых библиотек)
 - Firebase Cloud Messaging (SPM) для пушей
-- Keychain для пароля от учётной записи (аналог Android `EncryptedSharedPreferences`)
+- Keychain для access/refresh токенов; пароль не хранится (passwordless-вход по email-коду)
 - XcodeGen — проект генерируется из `project.yml`
 
 ## Бэкенды
@@ -37,11 +37,15 @@ chat-логина. Следующий шаг — проверка входа н�
 | Сервис | Адрес | Назначение |
 |--------|-------|------------|
 | IdP (auth-service) | `https://auth.muzea.su` | регистрация, вход по email-коду, access/refresh, сессии, удаление аккаунта |
-| makeup | `https://api-muzea.su` | новости, видео, профиль, жалобы |
-| chat | `https://chat-muzea.su` | контакты, чаты, сообщения, вложения, аватары, присутствие, FCM |
+| makeup | `https://api.muzea.su` | новости, видео, профиль, жалобы |
+| chat | `https://chat.muzea.su` | контакты, чаты, сообщения, вложения, аватары, присутствие, FCM |
 
-Один access-токен IdP принимается и `api-muzea.su`, и `chat-muzea.su` (через
+Один access-токен IdP принимается и `api.muzea.su`, и `chat.muzea.su` (через
 JWKS). Отдельного логина в чат по паролю больше нет.
+
+Старые хосты `api-muzea.su` / `chat-muzea.su` остаются рабочими для старых
+сборок; новые сборки используют домены без дефиса. Certificate pinning и
+`RemoteImageCache` разрешают оба набора хостов.
 
 Адреса задаются в `Muzea/Core/Config.swift`, правовые реквизиты и ссылки —
 в `Muzea/Core/Legal.swift`.
@@ -226,7 +230,7 @@ Muzea/
 │   ├── Cache/      in-memory кэши чатов, сообщений, приватных чатов, видео
 │   ├── Repositories/ реализации репозиториев (SRP) + ChatAuthManager
 │   ├── Push/       FCM
-│   └── Util/       AvatarView, JWT, DateTimeFormat, LastSeenFormatter, ConsentManager, PasswordStore
+│   └── Util/       AvatarView, JWT, DateTimeFormat, LastSeenFormatter, ConsentManager, SecureTokenStore
 ├── Features/
 │   ├── Auth/       согласие (ФЗ-152), вход и регистрация (+ AuthViewModel)
 │   ├── News/       лента, детали, создание, фильтр
