@@ -12,7 +12,7 @@ struct ChatConversationView: View {
     @EnvironmentObject private var networkMonitor: NetworkMonitor
     @StateObject private var viewModel: ChatConversationViewModel
     @State private var input: String
-    @State private var didScrollToUnread = false
+    @State private var didInitialScroll = false
     @State private var draftBeforeEdit = ""
     @State private var jumpTarget: String?
     @State private var pendingInitialMessage: String?
@@ -32,6 +32,10 @@ struct ChatConversationView: View {
     @State private var pendingGalleryAction: GalleryAction?
     @State private var messagePopup: MessagePopupState?
 
+    /// Счётчик непрочитанных на момент открытия. Дальше watermark двигается
+    /// по мере появления строк, и для начальной прокрутки он уже не нужен.
+    private let unreadCountAtOpen: Int64
+
     init(
         chat: Chat,
         myUserUuid: String?,
@@ -50,6 +54,7 @@ struct ChatConversationView: View {
         _pendingInitialMessage = State(initialValue: initialMessageUuid)
         _lockedToInitial = State(initialValue: initialMessageUuid != nil)
         _input = State(initialValue: services.drafts.draft(chatUuid: chat.chatUuid) ?? "")
+        unreadCountAtOpen = chat.unreadCount ?? 0
     }
 
     var body: some View {
@@ -312,7 +317,7 @@ struct ChatConversationView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 6) {
-                    if viewModel.state.hasMoreHistory, didScrollToUnread {
+                    if viewModel.state.hasMoreHistory, didInitialScroll {
                         historyLoader(proxy)
                     }
 
@@ -330,7 +335,7 @@ struct ChatConversationView: View {
             }
             .onChange(of: viewModel.state.messages.last?.messageUuid) { _ in
                 guard !viewModel.state.isLoadingMore else { return }
-                if pendingInitialMessage != nil {
+                if !didInitialScroll {
                     scrollToInitialOrBottom(proxy)
                 } else if !lockedToInitial {
                     scroll(proxy, animated: true)
@@ -342,7 +347,7 @@ struct ChatConversationView: View {
                 jumpTarget = nil
             }
             .onAppear {
-                if pendingInitialMessage != nil {
+                if !didInitialScroll {
                     scrollToInitialOrBottom(proxy)
                 } else if !lockedToInitial {
                     scroll(proxy)
@@ -790,31 +795,53 @@ struct ChatConversationView: View {
         return viewModel.state.messages.first { $0.messageUuid == uuid }
     }
 
-    /// Открытие из push: показываем конкретное сообщение, а не низ чата.
-    /// Если сообщение ещё не пришло в первой странице — падаем вниз.
+    /// Первый вход: push-сообщение → первое непрочитанное → низ чата.
+    ///
+    /// Раньше здесь всегда был только низ. Если в чате были непрочитанные,
+    /// пользователь видел случайное место ленты и должен был листать сам.
     private func scrollToInitialOrBottom(_ proxy: ScrollViewProxy) {
         guard !viewModel.state.messages.isEmpty else { return }
-        guard let target = pendingInitialMessage else {
-            scroll(proxy)
-            return
-        }
+
+        let target = ChatInitialScroll.target(
+            messages: viewModel.state.messages,
+            unreadCount: unreadCountAtOpen,
+            myUserUuid: viewModel.myUserUuid,
+            initialMessageUuid: pendingInitialMessage
+        )
         pendingInitialMessage = nil
-        didScrollToUnread = true
-        let found = viewModel.state.messages.contains { $0.messageUuid == target }
-        lockedToInitial = found
-        let destination = found ? target : (viewModel.state.messages.last?.messageUuid ?? target)
-        let anchor: UnitPoint = found ? .center : .bottom
+        didInitialScroll = true
+
+        switch target {
+        case .message(let uuid, let anchor):
+            // До первого появления последней строки не дёргаем ленту вниз:
+            // пользователь как раз читает непрочитанные.
+            lockedToInitial = true
+            performInitialScroll(proxy, to: uuid, anchor: anchor.unitPoint)
+        case .bottom:
+            lockedToInitial = false
+            scroll(proxy)
+        }
+    }
+
+    /// `ScrollViewReader` иногда успевает прокрутить до того, как LazyVStack
+    /// разложит все строки — тогда чат замирает в середине. Повторяем
+    /// прокрутку после раскладки; это только для первого входа.
+    private func performInitialScroll(
+        _ proxy: ScrollViewProxy,
+        to uuid: String,
+        anchor: UnitPoint
+    ) {
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 120_000_000)
-            withAnimation(.easeOut(duration: 0.2)) {
-                proxy.scrollTo(destination, anchor: anchor)
-            }
+            proxy.scrollTo(uuid, anchor: anchor)
+            try? await Task.sleep(nanoseconds: 280_000_000)
+            proxy.scrollTo(uuid, anchor: anchor)
         }
     }
 
     private func scroll(_ proxy: ScrollViewProxy, animated: Bool = false) {
         guard let last = viewModel.state.messages.last else { return }
-        didScrollToUnread = true
+        didInitialScroll = true
         let target = last.messageUuid
         // Даём LazyVStack разложить строки: scrollTo сразу после загрузки
         // данных иногда уходит в пустоту, и чат открывается сверху.
@@ -827,6 +854,16 @@ struct ChatConversationView: View {
             } else {
                 proxy.scrollTo(target, anchor: .bottom)
             }
+        }
+    }
+}
+
+private extension ChatInitialScroll.Anchor {
+    var unitPoint: UnitPoint {
+        switch self {
+        case .top: return .top
+        case .center: return .center
+        case .bottom: return .bottom
         }
     }
 }
