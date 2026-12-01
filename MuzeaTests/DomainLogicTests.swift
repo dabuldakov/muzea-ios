@@ -144,6 +144,32 @@ final class MemoryCachesTests: XCTestCase {
         XCTAssertEqual(messages[1].text, "edited")
     }
 
+    func testChatMessagesCachePutDedupesByUuid() {
+        let cache = ChatMessagesCache()
+        cache.put(chatUuid: "c-1", list: [
+            TestData.message("m1", text: "old", createdAt: "2026-01-01T00:00:01"),
+            TestData.message("m1", text: "edited", createdAt: "2026-01-01T00:00:01"),
+            TestData.message("m2", createdAt: "2026-01-01T00:00:02")
+        ])
+
+        let messages = cache.get(chatUuid: "c-1")
+        XCTAssertEqual(messages.map(\.messageUuid), ["m1", "m2"])
+        XCTAssertEqual(messages[0].text, "edited")
+    }
+
+    func testChatMessagesCacheReplaceLocalRemovesServerCopy() {
+        let cache = ChatMessagesCache()
+        let server = TestData.message("server-1", text: "hi", createdAt: "2026-01-01T00:00:01")
+        cache.put(chatUuid: "c-1", list: [
+            TestData.message("local-1", text: "hi", createdAt: nil),
+            server
+        ])
+
+        cache.replaceLocal(chatUuid: "c-1", localUuid: "local-1", serverMessage: server)
+
+        XCTAssertEqual(cache.get(chatUuid: "c-1").map(\.messageUuid), ["server-1"])
+    }
+
     func testChatMessagesCacheEvictsOldestChat() {
         let cache = ChatMessagesCache()
         for index in 0..<51 {

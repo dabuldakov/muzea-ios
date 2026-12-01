@@ -248,6 +248,11 @@ final class ChatConversationViewModel: ObservableObject {
                 localUuid: optimistic.messageUuid,
                 serverMessage: sent
             )
+            services.messages.cacheSentMessage(
+                chatUuid: chatUuid,
+                localUuid: optimistic.messageUuid,
+                serverMessage: sent
+            )
             state.failedMessages.remove(optimistic.messageUuid)
             recomputeStatuses()
             await markDelivered()
@@ -311,6 +316,11 @@ final class ChatConversationViewModel: ObservableObject {
                 power: pending.power
             )
             services.outbox.remove(clientMessageId: pending.clientMessageId)
+            services.messages.cacheSentMessage(
+                chatUuid: chatUuid,
+                localUuid: pending.localUuid,
+                serverMessage: sent
+            )
             state.failedMessages.remove(pending.localUuid)
             state.messages = reducer.applyServerEcho(
                 current: state.messages,
@@ -470,6 +480,11 @@ final class ChatConversationViewModel: ObservableObject {
                 chatUuid: chatUuid,
                 gif: gif,
                 replyToMessageUuid: replyToUuid
+            )
+            services.messages.cacheSentMessage(
+                chatUuid: chatUuid,
+                localUuid: optimistic.messageUuid,
+                serverMessage: sent
             )
             state.messages = reducer.applyServerEcho(
                 current: state.messages,

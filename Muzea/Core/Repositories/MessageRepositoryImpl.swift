@@ -30,6 +30,10 @@ final class MessageRepositoryImpl: MessageRepository {
         cache.get(chatUuid: chatUuid)
     }
 
+    func cacheSentMessage(chatUuid: String, localUuid: String, serverMessage: ChatMessage) {
+        cache.replaceLocal(chatUuid: chatUuid, localUuid: localUuid, serverMessage: serverMessage)
+    }
+
     func loadMessagesBefore(
         chatUuid: String,
         beforeMessageUuid: String,

@@ -94,7 +94,29 @@ final class ChatMessagesCache {
 
     func get(chatUuid: String) -> [ChatMessage] { store.value(for: chatUuid) ?? [] }
     func has(chatUuid: String) -> Bool { store.contains(chatUuid) }
-    func put(chatUuid: String, list: [ChatMessage]) { store.set(list, for: chatUuid) }
+    func put(chatUuid: String, list: [ChatMessage]) {
+        // Один uuid — одна строка: после гонки эха и дельты иначе можно
+        // увидеть два одинаковых пузыря при повторном входе.
+        var unique: [ChatMessage] = []
+        var index: [String: Int] = [:]
+        for message in list {
+            if let existing = index[message.messageUuid] {
+                unique[existing] = message
+            } else {
+                index[message.messageUuid] = unique.count
+                unique.append(message)
+            }
+        }
+        store.set(unique, for: chatUuid)
+    }
+
+    /// Заменяет локальный пузырь серверным, не оставляя дублей.
+    func replaceLocal(chatUuid: String, localUuid: String, serverMessage: ChatMessage) {
+        let next = (store.value(for: chatUuid) ?? [])
+            .filter { $0.messageUuid != localUuid && $0.messageUuid != serverMessage.messageUuid }
+            + [serverMessage]
+        put(chatUuid: chatUuid, list: next.sorted { ($0.createdAt ?? "") < ($1.createdAt ?? "") })
+    }
 
     /// Догрузка истории вверх: старые сообщения добавляются перед текущими
     /// без дублей, кэш остаётся в порядке возрастания времени.

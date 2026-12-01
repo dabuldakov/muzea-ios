@@ -20,6 +20,8 @@ protocol ChatRepository {
 protocol MessageRepository {
     func loadMessages(chatUuid: String) async throws -> [ChatMessage]
     func cachedMessages(chatUuid: String) -> [ChatMessage]
+    /// Заменяет локальный пузырь серверным в общем кэше.
+    func cacheSentMessage(chatUuid: String, localUuid: String, serverMessage: ChatMessage)
     func sendMessage(chatUuid: String, text: String) async throws -> ChatMessage
     /// Отправка с ответом, ключом идемпотентности и зарядом.
     func sendMessage(
@@ -57,6 +59,11 @@ protocol MessageRepository {
     func loadMessagesUpdated(chatUuid: String, timestamp: String) async throws -> [ChatMessage]
     func markMessagesAsRead(chatUuid: String, upToMessageUuid: String) async
     func markMessagesAsDelivered(chatUuid: String, upToMessageUuid: String) async
+}
+
+extension MessageRepository {
+    /// Фейки и альтернативные реализации могут не вести кэш.
+    func cacheSentMessage(chatUuid: String, localUuid: String, serverMessage: ChatMessage) {}
 }
 
 /// Действия над уже отправленными сообщениями. Отдельный контракт, чтобы

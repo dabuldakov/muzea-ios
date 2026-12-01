@@ -74,6 +74,24 @@ final class ChatMessageReducerIdentityTests: XCTestCase {
         XCTAssertEqual(result[0].power, 90)
     }
 
+    func testServerEchoRemovesRacedServerCopy() {
+        let reducer = ChatMessageReducer()
+        let server = TestData.message("server-1", createdAt: "2026-01-01T00:00:01")
+        let raced = reducer.merge(
+            current: [TestData.message("local-1", createdAt: nil)],
+            incoming: [server]
+        )
+
+        let result = reducer.applyServerEcho(
+            current: raced,
+            localUuid: "local-1",
+            serverMessage: server
+        )
+
+        XCTAssertEqual(result.count, 1)
+        XCTAssertEqual(result[0].messageUuid, "local-1")
+    }
+
     func testUpdateMessageKeepsOrderAndIgnoresUnknownUuid() {
         let reducer = ChatMessageReducer()
         let first = TestData.message("m1", text: "one", createdAt: "2026-01-01T00:00:01")

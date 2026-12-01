@@ -38,6 +38,10 @@ final class ChatConversationViewModelTests: XCTestCase {
         XCTAssertEqual(localUuid?.hasPrefix("local-"), true)
         XCTAssertEqual(viewModel.state.messages.first?.text, "hi")
 
+        XCTAssertEqual(repository.cachedSent.count, 1)
+        XCTAssertEqual(repository.cachedSent.first?.localUuid.hasPrefix("local-"), true)
+        XCTAssertEqual(repository.cachedSent.first?.serverMessage.messageUuid, "server-1")
+
         // Серверное эхо прилетает опросом — оно не должно продублировать пузырь.
         repository.messages = [TestData.message("server-1", text: "hi", createdAt: "2026-01-01T00:00:02")]
         await viewModel.refresh()

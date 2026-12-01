@@ -74,7 +74,10 @@ final class ChatMessageReducer {
     ) -> [ChatMessage] {
         serverToLocal[serverMessage.messageUuid] = localUuid
         localToServer[localUuid] = serverMessage.messageUuid
+        // Гонка: дельта/полная страница могла прийти раньше эха и уже
+        // вставить серверную копию. Убираем её, иначе будет два пузыря.
         return current
+            .filter { $0.messageUuid != serverMessage.messageUuid || $0.messageUuid == localUuid }
             .map { existing in
                 guard existing.messageUuid == localUuid else { return existing }
                 let reply = serverMessage.replyToMessageUuid

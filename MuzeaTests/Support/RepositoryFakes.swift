@@ -75,6 +75,7 @@ final class FakeChatRepository: ChatRepository {
 final class FakeMessageRepository: MessageRepository {
     var messages: [ChatMessage] = []
     var cached: [ChatMessage] = []
+    var cachedSent: [(chatUuid: String, localUuid: String, serverMessage: ChatMessage)] = []
     var sentTexts: [String] = []
     var sentRequests: [(text: String, replyTo: String?, clientId: String?, power: Int)] = []
     var sentMedia: [(messageType: String, attachments: [String])] = []
@@ -104,6 +105,10 @@ final class FakeMessageRepository: MessageRepository {
     }
 
     func cachedMessages(chatUuid: String) -> [ChatMessage] { cached }
+
+    func cacheSentMessage(chatUuid: String, localUuid: String, serverMessage: ChatMessage) {
+        cachedSent.append((chatUuid, localUuid, serverMessage))
+    }
 
     func sendMessage(chatUuid: String, text: String) async throws -> ChatMessage {
         try await sendMessage(
