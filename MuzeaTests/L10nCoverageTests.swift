@@ -155,6 +155,8 @@ final class L10nCoverageTests: XCTestCase {
         XCTAssertFalse(L10n.consentOpenPolicy.isEmpty, "consentOpenPolicy")
         XCTAssertFalse(L10n.consentAccept.isEmpty, "consentAccept")
         XCTAssertFalse(L10n.consentDecline.isEmpty, "consentDecline")
+        XCTAssertFalse(L10n.consentDeclineTitle.isEmpty, "consentDeclineTitle")
+        XCTAssertFalse(L10n.consentDeclineBody.isEmpty, "consentDeclineBody")
         XCTAssertFalse(L10n.appName.isEmpty, "appName")
         XCTAssertFalse(L10n.loginSubtitle.isEmpty, "loginSubtitle")
         XCTAssertFalse(L10n.loginTitle.isEmpty, "loginTitle")

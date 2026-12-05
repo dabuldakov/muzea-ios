@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 /// Экран согласия на обработку персональных данных (ст. 9 ФЗ-152).
 /// Показывается при первом запуске и повторно, если редакция согласия изменилась.
@@ -8,6 +7,7 @@ struct ConsentView: View {
     let onAccept: () -> Void
 
     @Environment(\.openURL) private var openURL
+    @State private var showDeclineNotice = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -39,12 +39,17 @@ struct ConsentView: View {
                 }
                 .buttonStyle(.borderedProminent)
 
-                // Как и на Android, отказ закрывает приложение: без согласия
-                // обработка персональных данных недопустима.
-                Button(L10n.consentDecline) { exit(0) }
+                // Не завершаем процесс: App Review воспринимает резкий exit
+                // как краш. Объясняем, почему без согласия продолжить нельзя.
+                Button(L10n.consentDecline) { showDeclineNotice = true }
                     .foregroundColor(.secondary)
             }
             .padding()
+        }
+        .alert(L10n.consentDeclineTitle, isPresented: $showDeclineNotice) {
+            Button(L10n.done, role: .cancel) {}
+        } message: {
+            Text(L10n.consentDeclineBody)
         }
     }
 

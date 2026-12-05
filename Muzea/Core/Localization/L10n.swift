@@ -207,6 +207,8 @@ enum L10n {
     static var consentOpenPolicy: String { t("auth.consent.policy") }
     static var consentAccept: String { t("auth.consent.accept") }
     static var consentDecline: String { t("auth.consent.decline") }
+    static var consentDeclineTitle: String { t("auth.consent.decline.title") }
+    static var consentDeclineBody: String { t("auth.consent.decline.body") }
     static var getCode: String { t("auth.getCode") }
     static var signIn: String { t("auth.signIn") }
     static var changeEmail: String { t("auth.changeEmail") }

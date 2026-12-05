@@ -322,3 +322,5 @@
 "update.open" = "Open App Store";
 "update.latest" = "You are using the latest version";
 "update.failed" = "Could not check for updates";
+"auth.consent.decline.title" = "Consent required";
+"auth.consent.decline.body" = "The app cannot work without consent to personal data processing.";

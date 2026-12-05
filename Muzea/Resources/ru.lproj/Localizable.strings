@@ -322,3 +322,5 @@
 "update.open" = "Открыть App Store";
 "update.latest" = "Установлена последняя версия";
 "update.failed" = "Не удалось проверить обновления";
+"auth.consent.decline.title" = "Нужно согласие";
+"auth.consent.decline.body" = "Без согласия на обработку персональных данных приложение не может работать.";
