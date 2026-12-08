@@ -14,8 +14,11 @@ final class AuthRepositoryImpl: AuthRepositoryProtocol {
         self.store = store
     }
 
+    /// Сессия считается живой только при наличии обоих токенов. Иначе на
+    /// экране остаётся главный UI с вечными 401 и спиннерами: access есть,
+    /// refresh потерян, восстановить сессию нельзя.
     var isLoggedIn: Bool {
-        !(store.token ?? "").isEmpty
+        !(store.token ?? "").isEmpty && !(store.refreshToken ?? "").isEmpty
     }
 
     func register(email: String, username: String, displayName: String?) async throws {

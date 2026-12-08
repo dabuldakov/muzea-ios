@@ -130,7 +130,7 @@ final class TokenStore {
     var deviceType: String { "IOS" }
 
     var isLoggedIn: Bool {
-        !(token ?? "").isEmpty
+        !(token ?? "").isEmpty && !(refreshToken ?? "").isEmpty
     }
 
     // MARK: - Clearing
