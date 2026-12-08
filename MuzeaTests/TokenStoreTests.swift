@@ -107,6 +107,9 @@ final class TokenStoreTests: XCTestCase {
         XCTAssertNil(defaults.string(forKey: "password"))
         XCTAssertNil(defaults.string(forKey: "chat_token"))
         XCTAssertNil(defaults.string(forKey: "chat_token_user"))
+        // Один legacy access-токен не даёт рабочей сессии: refresh нет,
+        // поэтому приложение должно показать вход, а не главный экран с 401.
+        XCTAssertFalse(store.isLoggedIn)
     }
 
     func testKeychainStoreRoundTripAndClear() throws {
