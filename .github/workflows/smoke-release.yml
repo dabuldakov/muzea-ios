@@ -1,0 +1,55 @@
+name: Smoke Login
+on:
+  push:
+    branches: [smoke/login-32]
+jobs:
+  launch:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: maxim-lobanov/setup-xcode@v1
+        with: {xcode-version: 'latest-stable'}
+      - name: GoogleService plist
+        env:
+          GOOGLE_SERVICE_INFO_PLIST: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST }}
+        run: |
+          if [ -n "$GOOGLE_SERVICE_INFO_PLIST" ]; then printf '%s' "$GOOGLE_SERVICE_INFO_PLIST" | base64 --decode > Muzea/Resources/GoogleService-Info.plist; fi
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - name: Build Release for simulator
+        env: {KLIPY_APP_KEY: '${{ secrets.KLIPY_APP_KEY }}'}
+        run: |
+          xcodebuild -project Muzea.xcodeproj -scheme Muzea -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO KLIPY_APP_KEY="$KLIPY_APP_KEY" build
+      - name: Launch login screen
+        run: |
+          set -uo pipefail
+          DEVICE=$(xcrun simctl list devices available | grep -E 'iPhone 1[67] Pro Max \(' | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+          xcrun simctl boot "$DEVICE" || true
+          xcrun simctl bootstatus "$DEVICE" -b
+          APP=build/Build/Products/Release-iphonesimulator/Muzea.app
+          xcrun simctl install "$DEVICE" "$APP"
+          CONTAINER=$(xcrun simctl get_app_container "$DEVICE" com.cyber.muzea data)
+          PREFS="$CONTAINER/Library/Preferences"; mkdir -p "$PREFS"; P="$PREFS/com.cyber.muzea.plist"
+          /usr/libexec/PlistBuddy -c 'Delete :accepted_version' "$P" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c 'Delete :accepted_at' "$P" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c 'Add :accepted_version integer 4' "$P"
+          /usr/libexec/PlistBuddy -c "Add :accepted_at real $(date +%s)" "$P"
+          xcrun simctl launch --stdout=/tmp/app.out --stderr=/tmp/app.err "$DEVICE" com.cyber.muzea || true
+          sleep 10
+          echo "--- process ---"; xcrun simctl spawn "$DEVICE" ps -A | grep -i muzea || true
+          echo "--- stdout ---"; cat /tmp/app.out || true
+          echo "--- stderr ---"; cat /tmp/app.err || true
+          xcrun simctl io "$DEVICE" screenshot /tmp/login.png || true
+          echo "--- crash ---"; find "$HOME/Library/Logs/DiagnosticReports" -name '*Muzea*' -mtime -1 -print -exec cat {} \; || true
+          echo "--- log ---"; xcrun simctl spawn "$DEVICE" log show --last 2m --predicate 'process == "Muzea"' --style compact 2>/dev/null | tail -120 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: login-capture
+          path: |
+            /tmp/app.out
+            /tmp/app.err
+            /tmp/login.png
+            ${{ env.HOME }}/Library/Logs/DiagnosticReports
+          if-no-files-found: warn
