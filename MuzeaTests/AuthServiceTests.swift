@@ -192,9 +192,11 @@ final class AuthServiceTests: XCTestCase {
         XCTAssertNil(store.refreshToken)
     }
 
-    func testIsLoggedInReflectsAccessToken() {
+    func testIsLoggedInRequiresBothTokens() {
         XCTAssertFalse(repository().isLoggedIn)
         store.token = "access-1"
+        XCTAssertFalse(repository().isLoggedIn, "access без refresh — сломанная сессия")
+        store.refreshToken = "refresh-1"
         XCTAssertTrue(repository().isLoggedIn)
     }
 
