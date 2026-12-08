@@ -49,12 +49,11 @@ actor TokenRefresher {
             if let current = store.token, !current.isEmpty, current != failedToken {
                 return true
             }
-        } else if let current = store.token, !current.isEmpty {
-            // Запрос ушёл без access-токена из-за сбоя чтения Keychain, но
-            // токен уже доступен: повторяем с ним. Если он тоже просрочен,
-            // следующий 401 запустит refresh.
-            return true
         }
+        // `failedToken == nil` означает, что запрос ушёл без Authorization:
+        // Keychain не отдал токен в момент создания запроса. Даже если токен
+        // уже читается, он может быть просрочен, поэтому обновляем пару, а не
+        // просто повторяем запрос со старым значением.
 
         if let inFlight {
             return await inFlight.value
