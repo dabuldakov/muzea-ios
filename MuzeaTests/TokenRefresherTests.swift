@@ -71,17 +71,22 @@ final class TokenRefresherTests: XCTestCase {
         XCTAssertTrue(MockURLProtocol.requests.isEmpty)
     }
 
-    /// 401 на запрос без `Authorization`, но токен уже читается из Keychain:
-    /// повторяем запрос с ним, refresh не нужен.
-    func testNilFailedTokenRetriesWithStoredToken() async {
+    /// 401 на запрос без `Authorization`, хотя токен уже читается: он мог быть
+    /// просрочен или не прочитаться в момент создания запроса. Обновляем пару,
+    /// а не повторяем запрос со старым токеном.
+    func testNilFailedTokenRefreshesEvenWithStoredToken() async {
         store.token = "access"
         store.refreshToken = "refresh"
+        MockURLProtocol.handler = { request in
+            (MockURLProtocol.response(for: request), TestSupport.data(self.tokenJSON))
+        }
 
         let ok = await refresher().refresh(failedToken: nil)
 
         XCTAssertTrue(ok)
-        XCTAssertTrue(MockURLProtocol.requests.isEmpty)
-        XCTAssertEqual(store.token, "access")
+        XCTAssertEqual(store.token, "new-access")
+        XCTAssertEqual(store.refreshToken, "new-refresh")
+        XCTAssertEqual(MockURLProtocol.requests.count, 1)
     }
 
     func testConcurrentCallsShareOneRequest() async {
