@@ -13,6 +13,11 @@ actor TokenRefresher {
     private let store: TokenStore
     private var inFlight: Task<Bool, Never>?
     private var expiredHandler: (@Sendable () -> Void)?
+    /// UI мог ещё не успеть подписаться на истечение сессии, когда первый же
+    /// запрос при запуске получил 401. Запоминаем событие и доставляем его
+    /// обработчику, как только он появится, — иначе приложение навсегда
+    /// остаётся на основном экране с 401 и спиннерами.
+    private var expirationNotified = false
 
     init(client: HTTPClient, store: TokenStore) {
         self.client = client
@@ -21,37 +26,51 @@ actor TokenRefresher {
 
     func setExpiredHandler(_ handler: @escaping @Sendable () -> Void) {
         expiredHandler = handler
+        if expirationNotified {
+            handler()
+        }
     }
 
     /// `failedToken` — токен, с которым ушёл запрос, получивший 401/403.
     func refresh(failedToken: String?) async -> Bool {
+        // После повторного входа в том же процессе сессия снова активна:
+        // следующее истечение должно снова дойти до UI.
+        if let current = store.token, !current.isEmpty {
+            expirationNotified = false
+        }
+        // Даже если Keychain временно не читается, сам факт 401 с токеном
+        // означает, что сессия была.
+        let hadSession = !(failedToken ?? "").isEmpty
+            || !(store.token ?? "").isEmpty
+            || !(store.refreshToken ?? "").isEmpty
+
         if let failedToken, !failedToken.isEmpty {
             // Пока запрос ждал, токен уже обновил другой запрос.
             if let current = store.token, !current.isEmpty, current != failedToken {
                 return true
             }
-        } else {
-            // Запрос ушёл без access-токена. Это может быть сбой чтения
-            // Keychain: если в хранилище нет текущего токена, но есть refresh,
-            // пробуем восстановить сессию. Если токен есть — 401 не наш.
-            guard (store.token ?? "").isEmpty else { return false }
+        } else if let current = store.token, !current.isEmpty {
+            // Запрос ушёл без access-токена из-за сбоя чтения Keychain, но
+            // токен уже доступен: повторяем с ним. Если он тоже просрочен,
+            // следующий 401 запустит refresh.
+            return true
         }
 
         if let inFlight {
             return await inFlight.value
         }
 
-        let task = Task { await self.performRefresh() }
+        let task = Task { await self.performRefresh(hadSession: hadSession) }
         inFlight = task
         let result = await task.value
         inFlight = nil
         return result
     }
 
-    private func performRefresh() async -> Bool {
+    private func performRefresh(hadSession: Bool) async -> Bool {
         guard let refreshToken = store.refreshToken, !refreshToken.isEmpty else {
             Self.logger.error("refresh skipped: no refresh token in store")
-            expireIfSessionExists()
+            expire(hadSession: hadSession)
             return false
         }
 
@@ -72,16 +91,17 @@ actor TokenRefresher {
                 if let username = user.username { store.username = username }
                 if let email = user.email { store.email = email }
             }
+            expirationNotified = false
             Self.logger.info("token refresh succeeded")
             return true
         } catch let error as APIError {
             switch error {
             case .unauthorized:
                 Self.logger.error("token refresh rejected: unauthorized")
-                expireIfSessionExists()
+                expire(hadSession: hadSession)
             case .server(let code, _) where [400, 401, 403].contains(code):
                 Self.logger.error("token refresh rejected: status=\(code)")
-                expireIfSessionExists()
+                expire(hadSession: hadSession)
             default:
                 // Сеть/5xx/разбор ответа: токены не трогаем, повторим позже.
                 Self.logger.error("token refresh failed: \(error.localizedDescription, privacy: .public)")
@@ -93,15 +113,14 @@ actor TokenRefresher {
         }
     }
 
-    /// Не дёргаем expired-handler повторно, если сессию уже очистил другой
-    /// параллельный запрос.
-    private func expireIfSessionExists() {
-        guard !(store.token ?? "").isEmpty || !(store.refreshToken ?? "").isEmpty else { return }
-        expire()
-    }
-
-    private func expire() {
+    /// Очищает сессию и один раз сообщает UI. Повторные 401 после очистки не
+    /// должны заново дёргать обработчик, но и потерять первое событие нельзя:
+    /// если обработчик ещё не установлен, он сработает в `setExpiredHandler`.
+    private func expire(hadSession: Bool) {
         store.clearSession()
+        guard !expirationNotified else { return }
+        expirationNotified = true
+        guard hadSession else { return }
         expiredHandler?()
     }
 }

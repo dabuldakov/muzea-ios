@@ -71,14 +71,17 @@ final class TokenRefresherTests: XCTestCase {
         XCTAssertTrue(MockURLProtocol.requests.isEmpty)
     }
 
-    func testNilFailedTokenDoesNothing() async {
+    /// 401 на запрос без `Authorization`, но токен уже читается из Keychain:
+    /// повторяем запрос с ним, refresh не нужен.
+    func testNilFailedTokenRetriesWithStoredToken() async {
         store.token = "access"
         store.refreshToken = "refresh"
 
         let ok = await refresher().refresh(failedToken: nil)
 
-        XCTAssertFalse(ok)
+        XCTAssertTrue(ok)
         XCTAssertTrue(MockURLProtocol.requests.isEmpty)
+        XCTAssertEqual(store.token, "access")
     }
 
     func testConcurrentCallsShareOneRequest() async {
@@ -205,21 +208,63 @@ final class TokenRefresherTests: XCTestCase {
         XCTAssertEqual(body(MockURLProtocol.requests.first)?["refreshToken"] as? String, "old-refresh")
     }
 
-    /// Сессию уже очистил параллельный запрос — не дёргаем expired-handler
-    /// второй раз и не делаем сетевой вызов.
-    func testDoesNotExpireAlreadyClearedSession() async {
-        store.token = nil
+    /// Параллельный запрос тоже получил 401 после очистки сессии — событие
+    /// уже доставлено, второй раз UI не дёргаем.
+    func testDoesNotExpireAlreadyClearedSessionTwice() async {
+        store.token = "old-access"
         store.refreshToken = nil
-        let expired = expectation(description: "not expired")
-        expired.isInverted = true
+        let expired = expectation(description: "expired once")
         let refresher = refresher()
         await refresher.setExpiredHandler { expired.fulfill() }
 
-        let ok = await refresher.refresh(failedToken: "old-access")
-        await fulfillment(of: [expired], timeout: 0.3)
+        XCTAssertFalse(await refresher.refresh(failedToken: "old-access"))
+        XCTAssertFalse(await refresher.refresh(failedToken: "old-access"))
+        await fulfillment(of: [expired], timeout: 1)
+    }
 
+    /// 401 может прийти раньше, чем AppContainer подпишется на истечение
+    /// сессии. Событие нельзя терять: иначе UI навсегда останется на главном
+    /// экране со спиннерами.
+    func testExpiredHandlerSetAfterExpirationIsCalledImmediately() async {
+        store.token = "old-access"
+        store.refreshToken = nil
+        let refresher = refresher()
+
+        let ok = await refresher.refresh(failedToken: "old-access")
         XCTAssertFalse(ok)
-        XCTAssertTrue(MockURLProtocol.requests.isEmpty)
+        XCTAssertNil(store.token)
+
+        let expired = expectation(description: "late handler called")
+        await refresher.setExpiredHandler { expired.fulfill() }
+        await fulfillment(of: [expired], timeout: 0.3)
+    }
+
+    /// После повторного входа в том же процессе следующее истечение снова
+    /// должно дойти до UI.
+    func testExpirationNotifiesAgainAfterNewLogin() async {
+        store.token = "old-access"
+        store.refreshToken = nil
+        let expired = expectation(description: "two expirations")
+        expired.expectedFulfillmentCount = 2
+        let refresher = refresher()
+        await refresher.setExpiredHandler { expired.fulfill() }
+
+        XCTAssertFalse(await refresher.refresh(failedToken: "old-access"))
+
+        // Новый вход: появились оба токена, успешный refresh сбрасывает
+        // «событие уже доставлено».
+        store.token = "new-access"
+        store.refreshToken = "new-refresh"
+        MockURLProtocol.handler = { request in
+            (MockURLProtocol.response(for: request), TestSupport.data(self.tokenJSON))
+        }
+        XCTAssertTrue(await refresher.refresh(failedToken: "new-access"))
+
+        MockURLProtocol.handler = { request in
+            (MockURLProtocol.response(for: request, status: 401), Data())
+        }
+        XCTAssertFalse(await refresher.refresh(failedToken: "new-access"))
+        await fulfillment(of: [expired], timeout: 1)
     }
 
     /// Новый refresh сохраняем раньше access: при падении между записями
