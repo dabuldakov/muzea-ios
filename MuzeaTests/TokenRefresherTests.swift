@@ -217,8 +217,10 @@ final class TokenRefresherTests: XCTestCase {
         let refresher = refresher()
         await refresher.setExpiredHandler { expired.fulfill() }
 
-        XCTAssertFalse(await refresher.refresh(failedToken: "old-access"))
-        XCTAssertFalse(await refresher.refresh(failedToken: "old-access"))
+        let first = await refresher.refresh(failedToken: "old-access")
+        XCTAssertFalse(first)
+        let second = await refresher.refresh(failedToken: "old-access")
+        XCTAssertFalse(second)
         await fulfillment(of: [expired], timeout: 1)
     }
 
@@ -249,7 +251,8 @@ final class TokenRefresherTests: XCTestCase {
         let refresher = refresher()
         await refresher.setExpiredHandler { expired.fulfill() }
 
-        XCTAssertFalse(await refresher.refresh(failedToken: "old-access"))
+        let firstExpired = await refresher.refresh(failedToken: "old-access")
+        XCTAssertFalse(firstExpired)
 
         // Новый вход: появились оба токена, успешный refresh сбрасывает
         // «событие уже доставлено».
@@ -258,12 +261,14 @@ final class TokenRefresherTests: XCTestCase {
         MockURLProtocol.handler = { request in
             (MockURLProtocol.response(for: request), TestSupport.data(self.tokenJSON))
         }
-        XCTAssertTrue(await refresher.refresh(failedToken: "new-access"))
+        let refreshed = await refresher.refresh(failedToken: "new-access")
+        XCTAssertTrue(refreshed)
 
         MockURLProtocol.handler = { request in
             (MockURLProtocol.response(for: request, status: 401), Data())
         }
-        XCTAssertFalse(await refresher.refresh(failedToken: "new-access"))
+        let failedAgain = await refresher.refresh(failedToken: "new-access")
+        XCTAssertFalse(failedAgain)
         await fulfillment(of: [expired], timeout: 1)
     }
 
