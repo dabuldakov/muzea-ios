@@ -24,6 +24,8 @@ jobs:
       - name: Launch login screen
         run: |
           set -uo pipefail
+          echo "=== Xcode versions ==="; ls /Applications | grep -i xcode || true
+          echo "=== Runtimes ==="; xcrun simctl list runtimes || true
           DEVICE=$(xcrun simctl list devices available | grep -E 'iPhone 1[67] Pro Max \(' | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
           xcrun simctl boot "$DEVICE" || true
           xcrun simctl bootstatus "$DEVICE" -b
