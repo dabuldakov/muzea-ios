@@ -377,6 +377,13 @@ enum L10n {
     static var userNotFound: String { t("auth.error.userNotFound") }
     static var checkInput: String { t("auth.error.checkInput") }
 
+    static var sessionChecking: String { t("auth.session.checking") }
+    static var sessionUnavailableTitle: String { t("auth.session.unavailable.title") }
+    static var sessionUnavailableBody: String { t("auth.session.unavailable.body") }
+    static func sessionUnavailableDetails(_ detail: String) -> String {
+        format("auth.session.unavailable.details", detail)
+    }
+
     // MARK: - Domain text
 
     static var unsupportedFile: String { t("attachment.error.unsupported") }

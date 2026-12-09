@@ -27,4 +27,12 @@ struct ChatListUiState: Equatable {
         if error != nil { return .error }
         return .empty
     }
+
+    /// Страховка от зависшего запроса: через таймаут показываем ошибку с
+    /// повтором, а не оставляем бесконечный индикатор.
+    mutating func failIfLoading(_ message: String) {
+        guard chats.isEmpty, isLoading else { return }
+        isLoading = false
+        error = message
+    }
 }

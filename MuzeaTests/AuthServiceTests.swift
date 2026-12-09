@@ -123,6 +123,25 @@ final class AuthServiceTests: XCTestCase {
         XCTAssertEqual(body(request)?["code"] as? String, "000000")
         XCTAssertEqual(store.token, "access-1")
         XCTAssertEqual(store.refreshToken, "refresh-1")
+        XCTAssertEqual(store.username, "alice")
+        XCTAssertEqual(store.email, "a@b.c")
+    }
+
+    func testVerifyLoginCodeFailureDoesNotPersistTokens() async {
+        MockURLProtocol.handler = { request in
+            (MockURLProtocol.response(for: request, status: 401), Data())
+        }
+
+        do {
+            try await repository().verifyLoginCode(email: "a@b.c", code: "000000")
+            XCTFail("Ожидалась ошибка авторизации")
+        } catch {
+            // ожидаемо
+        }
+
+        XCTAssertNil(store.token)
+        XCTAssertNil(store.refreshToken)
+        XCTAssertFalse(repository().isLoggedIn)
     }
 
     func testResendVerification() async throws {

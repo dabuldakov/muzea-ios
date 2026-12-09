@@ -53,6 +53,7 @@ final class AppContainer: ObservableObject {
 
     @Published var isLoggedIn: Bool
     @Published var isConsentAccepted: Bool
+    @Published private(set) var sessionPhase: SessionPhase = .ready
 
     init() {
         #if DEBUG
@@ -192,7 +193,12 @@ final class AppContainer: ObservableObject {
         //
         // Отдельный клиент без `unauthorizedHandler`: сам `/auth/token/refresh`
         // не должен рекурсивно пытаться обновить себя.
-        let refreshClient = HTTPClient(baseURL: Config.authBaseURL) { store.token }
+        let refreshClient = HTTPClient(
+            baseURL: Config.authBaseURL,
+            tokenProvider: { store.token },
+            requestTimeout: 15,
+            resourceTimeout: 30
+        )
         let refresher = TokenRefresher(client: refreshClient, store: store)
         tokenRefresher = refresher
         api.auth.unauthorizedHandler = { [weak refresher] failedToken in
@@ -207,13 +213,17 @@ final class AppContainer: ObservableObject {
         // makeup отвечает 403 на отсутствующий/просроченный токен.
         api.makeup.treatsForbiddenAsUnauthorized = true
 
-        isLoggedIn = authImpl.isLoggedIn
+        isLoggedIn = false
         isConsentAccepted = consent.isAccepted
 
-        PushManager.shared.onToken = { token in
+        PushManager.shared.onToken = { [weak self] token in
             store.fcmToken = token
             store.registeredFcmToken = nil
-            Task { await chatAuth.ensureAuthenticated() }
+            guard let self else { return }
+            Task { @MainActor in
+                guard self.sessionPhase == .ready, self.isLoggedIn else { return }
+                await chatAuth.ensureAuthenticated()
+            }
         }
         PushManager.shared.flushIfNeeded()
 
@@ -223,7 +233,85 @@ final class AppContainer: ObservableObject {
                     self?.clearLocalSession()
                 }
             }
+            await refresher.setSessionProblemHandler { [weak self] detail in
+                Task { @MainActor in
+                    self?.presentSessionProblem(detail)
+                }
+            }
         }
+
+        startSession()
+    }
+
+    /// Проверяет сохранённую сессию до показа основного интерфейса.
+    private func startSession() {
+        switch SessionStartup.action(
+            accessToken: tokenStore.token,
+            refreshToken: tokenStore.refreshToken
+        ) {
+        case .loggedOut:
+            isLoggedIn = false
+            sessionPhase = .ready
+        case .ready:
+            isLoggedIn = true
+            sessionPhase = .ready
+        case .refresh:
+            isLoggedIn = false
+            sessionPhase = .checking
+            Task { [weak self] in
+                await self?.finishStartupRefresh()
+            }
+        }
+    }
+
+    /// Повторная проверка с экрана ошибки подключения. Всегда обновляем пару:
+    /// прошлый 401 уже показал, что текущему access-токену доверять нельзя.
+    func retrySession() {
+        guard sessionPhase != .checking else { return }
+        guard let refresh = tokenStore.refreshToken, !refresh.isEmpty else {
+            startSession()
+            return
+        }
+        isLoggedIn = false
+        sessionPhase = .checking
+        Task { [weak self] in
+            await self?.finishStartupRefresh()
+        }
+    }
+
+    private func finishStartupRefresh() async {
+        let failedToken = tokenStore.token
+        let ok = await tokenRefresher.refresh(failedToken: failedToken)
+        // Пока шёл refresh, пользователь мог войти заново: не перетираем
+        // новую сессию результатом старой проверки.
+        guard sessionPhase == .checking else { return }
+
+        if ok,
+           !(tokenStore.token ?? "").isEmpty,
+           !(tokenStore.refreshToken ?? "").isEmpty {
+            isLoggedIn = true
+            sessionPhase = .ready
+            updateBadge()
+            return
+        }
+
+        if (tokenStore.token ?? "").isEmpty && (tokenStore.refreshToken ?? "").isEmpty {
+            isLoggedIn = false
+            sessionPhase = .ready
+            return
+        }
+
+        let detail = await tokenRefresher.lastFailureDescription() ?? "unknown"
+        isLoggedIn = false
+        sessionPhase = .unavailable(detail)
+    }
+
+    /// Refresh получил 401, но auth-сервер недоступен. Не оставляем вкладки
+    /// с вечными спиннерами: показываем экран с повтором и выходом.
+    private func presentSessionProblem(_ detail: String) {
+        guard isLoggedIn || sessionPhase == .checking else { return }
+        isLoggedIn = false
+        sessionPhase = .unavailable(detail)
     }
 
     /// UUID текущего пользователя на chat-сервере.
@@ -238,6 +326,7 @@ final class AppContainer: ObservableObject {
     }
 
     func didLogin() {
+        sessionPhase = .ready
         isLoggedIn = true
         ErrorReporter.shared.uploadPending()
         updateBadge()
@@ -246,12 +335,14 @@ final class AppContainer: ObservableObject {
     /// Красный бейдж на иконке = серверное число непрочитанных, а не «1» от
     /// последнего push. Вызывается при возврате в приложение и после чата.
     func updateBadge() {
+        guard isLoggedIn, sessionPhase == .ready else { return }
         scheduleBadgeRefresh(after: 0)
     }
 
     /// Частое обновление при чтении: пока пользователь листает чат, счётчик
     /// уменьшается, но запросы к серверу дебаунсятся.
     func scheduleBadgeRefresh(after seconds: Double = 0.5) {
+        guard isLoggedIn, sessionPhase == .ready else { return }
         badgeRefreshTask?.cancel()
         badgeRefreshTask = Task {
             if seconds > 0 {
@@ -279,6 +370,7 @@ final class AppContainer: ObservableObject {
     func logout() async {
         await authRepository.logout()
         clearCaches()
+        sessionPhase = .ready
         isLoggedIn = false
     }
 
@@ -287,6 +379,7 @@ final class AppContainer: ObservableObject {
     func clearLocalSession() {
         authRepository.clearLocalSession()
         clearCaches()
+        sessionPhase = .ready
         isLoggedIn = false
     }
 

@@ -272,6 +272,10 @@
 "auth.error.usernameTaken" = "This username is already taken.";
 "auth.error.userNotFound" = "User not found.";
 "auth.error.checkInput" = "Check the entered data.";
+"auth.session.checking" = "Checking your session…";
+"auth.session.unavailable.title" = "Couldn't refresh your session";
+"auth.session.unavailable.body" = "Check your internet connection and try again.";
+"auth.session.unavailable.details" = "Technical details: %@";
 "preview.image" = "Image";
 "preview.unknownSender" = "Unknown sender";
 "preview.message" = "Message";

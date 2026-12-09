@@ -436,6 +436,37 @@ final class AuthViewModelTests: XCTestCase {
         XCTAssertFalse(ok)
         XCTAssertEqual(viewModel.state.error, L10n.cooldown)
     }
+
+    func testRequestLoginCodeNetworkErrorStopsLoading() async {
+        let repository = FakeAuthRepository()
+        repository.requestCodeError = APIError.transport(URLError(.notConnectedToInternet))
+        let viewModel = AuthViewModel(repository: repository)
+
+        let ok = await viewModel.requestLoginCode(email: "alice@example.com")
+
+        XCTAssertFalse(ok)
+        XCTAssertFalse(viewModel.state.isLoading)
+        XCTAssertEqual(viewModel.state.phase, .email)
+        XCTAssertEqual(viewModel.state.error, L10n.networkUnavailable)
+    }
+
+    func testVerifyLoginCodeErrorStopsLoadingAndKeepsCodePhase() async {
+        let repository = FakeAuthRepository()
+        let viewModel = AuthViewModel(repository: repository)
+        _ = await viewModel.requestLoginCode(email: "alice@example.com")
+        repository.verifyLoginError = APIError.server(
+            400,
+            #"{"code":"otp_expired","message":"Code expired"}"#
+        )
+
+        let ok = await viewModel.verify(code: "123456")
+
+        XCTAssertFalse(ok)
+        XCTAssertFalse(viewModel.state.isLoading)
+        XCTAssertEqual(viewModel.state.phase, .code)
+        XCTAssertEqual(viewModel.state.error, L10n.otpExpired)
+        XCTAssertTrue(repository.verifiedLogins.isEmpty)
+    }
 }
 
 @MainActor

@@ -17,6 +17,14 @@ struct ChatListView: View {
         NavigationStack(path: $router.path) {
             content
                 .navigationTitle(L10n.chatList)
+                // Страховка от зависшего запроса: через 15 секунд показываем
+                // ошибку с повтором вместо бесконечного спиннера.
+                .task(id: viewModel.state.isLoading) {
+                    guard viewModel.state.isLoading else { return }
+                    try? await Task.sleep(nanoseconds: 15_000_000_000)
+                    guard !Task.isCancelled else { return }
+                    viewModel.failIfLoading()
+                }
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
                         Button { showCreateGroup = true } label: {
@@ -111,10 +119,17 @@ struct ChatListView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
         case .error:
-            VStack(spacing: 8) {
+            VStack(spacing: 10) {
                 Image(systemName: "message").font(.largeTitle).foregroundColor(.secondary)
-                Text(viewModel.state.error ?? L10n.error).foregroundColor(.secondary)
+                Text(viewModel.state.error ?? L10n.error)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+                Button(L10n.retry) {
+                    Task { await viewModel.load() }
+                }
+                .buttonStyle(.borderedProminent)
             }
+            .padding(24)
 
         case .empty:
             VStack(spacing: 8) {

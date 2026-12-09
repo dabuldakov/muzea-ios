@@ -75,6 +75,25 @@ final class ChatListViewModelTests: XCTestCase {
             .list
         )
     }
+
+    func testLoadingWatchdogShowsRetryableError() {
+        var state = ChatListUiState(isLoading: true)
+
+        state.failIfLoading("timeout")
+
+        XCTAssertEqual(state.viewState, .error)
+        XCTAssertEqual(state.error, "timeout")
+        XCTAssertFalse(state.isLoading)
+    }
+
+    func testLoadingWatchdogDoesNotHideCachedList() {
+        var state = ChatListUiState(chats: [TestData.chat("c-1")], isLoading: true)
+
+        state.failIfLoading("timeout")
+
+        XCTAssertEqual(state.viewState, .list)
+        XCTAssertNil(state.error)
+    }
 }
 
 @MainActor

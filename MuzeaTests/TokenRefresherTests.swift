@@ -180,6 +180,47 @@ final class TokenRefresherTests: XCTestCase {
         XCTAssertEqual(store.refreshToken, "old-refresh")
     }
 
+    /// Сеть до auth недоступна: сессию не чистим, но UI должен получить
+    /// событие и показать ошибку вместо вечного спиннера.
+    func testTransportFailureReportsSessionProblemAndKeepsTokens() async {
+        store.token = "old-access"
+        store.refreshToken = "old-refresh"
+        MockURLProtocol.handler = { _ in throw URLError(.timedOut) }
+        let problem = expectation(description: "session problem")
+        let refresher = refresher()
+        await refresher.setSessionProblemHandler { detail in
+            XCTAssertFalse(detail.isEmpty)
+            problem.fulfill()
+        }
+
+        let ok = await refresher.refresh(failedToken: "old-access")
+        await fulfillment(of: [problem], timeout: 1)
+
+        XCTAssertFalse(ok)
+        XCTAssertEqual(store.token, "old-access")
+        XCTAssertEqual(store.refreshToken, "old-refresh")
+        let detail = await refresher.lastFailureDescription()
+        XCTAssertNotNil(detail)
+    }
+
+    /// 5xx тоже не должен разлогинивать: показываем ошибку и оставляем токены.
+    func testServerErrorReportsSessionProblem() async {
+        store.token = "old-access"
+        store.refreshToken = "old-refresh"
+        MockURLProtocol.handler = { request in
+            (MockURLProtocol.response(for: request, status: 503), Data())
+        }
+        let problem = expectation(description: "session problem")
+        let refresher = refresher()
+        await refresher.setSessionProblemHandler { _ in problem.fulfill() }
+
+        let ok = await refresher.refresh(failedToken: "old-access")
+        await fulfillment(of: [problem], timeout: 1)
+
+        XCTAssertFalse(ok)
+        XCTAssertEqual(store.token, "old-access")
+    }
+
     func testMissingRefreshTokenDoesNotCallNetwork() async {
         store.token = "old-access"
         store.refreshToken = nil

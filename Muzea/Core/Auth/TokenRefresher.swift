@@ -13,6 +13,12 @@ actor TokenRefresher {
     private let store: TokenStore
     private var inFlight: Task<Bool, Never>?
     private var expiredHandler: (@Sendable () -> Void)?
+    /// Вызывается, когда refresh не смог связаться с auth-сервером. Сессию не
+    /// очищаем (токены могут ещё пригодиться), но UI должен показать ошибку,
+    /// а не оставлять вкладки со спиннерами.
+    private var sessionProblemHandler: (@Sendable (String) -> Void)?
+    /// Последняя причина неудачи refresh — для диагностического экрана.
+    private var lastFailure: String?
     /// UI мог ещё не успеть подписаться на истечение сессии, когда первый же
     /// запрос при запуске получил 401. Запоминаем событие и доставляем его
     /// обработчику, как только он появится, — иначе приложение навсегда
@@ -29,6 +35,18 @@ actor TokenRefresher {
         if expirationNotified {
             handler()
         }
+    }
+
+    func setSessionProblemHandler(_ handler: @escaping @Sendable (String) -> Void) {
+        sessionProblemHandler = handler
+        if let lastFailure, expirationNotified == false {
+            // Сеть уже падала до подписки UI — не теряем диагностику.
+            handler(lastFailure)
+        }
+    }
+
+    func lastFailureDescription() -> String? {
+        lastFailure
     }
 
     /// `failedToken` — токен, с которым ушёл запрос, получивший 401/403.
@@ -67,8 +85,10 @@ actor TokenRefresher {
     }
 
     private func performRefresh(hadSession: Bool) async -> Bool {
+        lastFailure = nil
         guard let refreshToken = store.refreshToken, !refreshToken.isEmpty else {
             Self.logger.error("refresh skipped: no refresh token in store")
+            lastFailure = "missing_refresh_token"
             expire(hadSession: hadSession)
             return false
         }
@@ -94,6 +114,7 @@ actor TokenRefresher {
             Self.logger.info("token refresh succeeded")
             return true
         } catch let error as APIError {
+            lastFailure = error.localizedDescription
             switch error {
             case .unauthorized:
                 Self.logger.error("token refresh rejected: unauthorized")
@@ -104,10 +125,17 @@ actor TokenRefresher {
             default:
                 // Сеть/5xx/разбор ответа: токены не трогаем, повторим позже.
                 Self.logger.error("token refresh failed: \(error.localizedDescription, privacy: .public)")
+                if hadSession {
+                    sessionProblemHandler?(lastFailure ?? "unknown")
+                }
             }
             return false
         } catch {
+            lastFailure = error.localizedDescription
             Self.logger.error("token refresh failed: \(error.localizedDescription, privacy: .public)")
+            if hadSession {
+                sessionProblemHandler?(lastFailure ?? "unknown")
+            }
             return false
         }
     }

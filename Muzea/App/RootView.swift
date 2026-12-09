@@ -12,10 +12,23 @@ struct RootView: View {
                 ConsentView(consent: container.consentManager) {
                     container.didAcceptConsent()
                 }
-            } else if container.isLoggedIn {
-                MainTabView()
             } else {
-                LoginView(container: container)
+                switch container.sessionPhase {
+                case .checking:
+                    SessionCheckingView()
+                case .unavailable(let message):
+                    SessionUnavailableView(
+                        message: message,
+                        retry: container.retrySession,
+                        logout: container.clearLocalSession
+                    )
+                case .ready:
+                    if container.isLoggedIn {
+                        MainTabView()
+                    } else {
+                        LoginView(container: container)
+                    }
+                }
             }
         }
         .id(localization.language)
