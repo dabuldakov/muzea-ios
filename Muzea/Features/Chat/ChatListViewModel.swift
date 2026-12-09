@@ -47,6 +47,13 @@ final class ChatListViewModel: ObservableObject {
         state.failIfLoading(L10n.networkUnavailable)
     }
 
+    /// Повтор после таймаута: снимаем внутренний флаг, иначе `load()` навсегда
+    /// заблокирован зависшим запросом.
+    func retryLoading() async {
+        isLoading = false
+        await load()
+    }
+
     func consumeError() {
         state.error = nil
     }

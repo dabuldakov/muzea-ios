@@ -125,7 +125,7 @@ struct ChatListView: View {
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
                 Button(L10n.retry) {
-                    Task { await viewModel.load() }
+                    Task { await viewModel.retryLoading() }
                 }
                 .buttonStyle(.borderedProminent)
             }
