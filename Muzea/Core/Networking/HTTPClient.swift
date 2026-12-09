@@ -27,7 +27,13 @@ final class HTTPClient {
     /// makeup отдаёт 403 вместо 401 для невалидного/просроченного токена.
     var treatsForbiddenAsUnauthorized = false
 
-    init(baseURL: URL, tokenProvider: @escaping () -> String?, session: URLSession? = nil) {
+    init(
+        baseURL: URL,
+        tokenProvider: @escaping () -> String?,
+        session: URLSession? = nil,
+        requestTimeout: TimeInterval = 30,
+        resourceTimeout: TimeInterval = 300
+    ) {
         self.baseURL = baseURL
         self.tokenProvider = tokenProvider
         if let session {
@@ -35,8 +41,8 @@ final class HTTPClient {
             self.session = session
         } else {
             let configuration = URLSessionConfiguration.default
-            configuration.timeoutIntervalForRequest = 30
-            configuration.timeoutIntervalForResource = 300
+            configuration.timeoutIntervalForRequest = requestTimeout
+            configuration.timeoutIntervalForResource = resourceTimeout
             // Приватные ответы не должны оседать в дисковом URLCache или куках:
             // у чата/ленты есть собственные кэши, которые чистятся при выходе.
             configuration.urlCache = nil

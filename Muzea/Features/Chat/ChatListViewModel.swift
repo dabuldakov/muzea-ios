@@ -40,6 +40,13 @@ final class ChatListViewModel: ObservableObject {
         }
     }
 
+    /// Вызывается сторожем экрана, если загрузка не завершилась за отведённое
+    /// время. Сам сетевой запрос не отменяем: если он всё-таки ответит,
+    /// состояние обновится обычным путём.
+    func failIfLoading() {
+        state.failIfLoading(L10n.networkUnavailable)
+    }
+
     func consumeError() {
         state.error = nil
     }

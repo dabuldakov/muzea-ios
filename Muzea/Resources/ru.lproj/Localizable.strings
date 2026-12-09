@@ -272,6 +272,10 @@
 "auth.error.usernameTaken" = "Это имя пользователя уже занято.";
 "auth.error.userNotFound" = "Пользователь не найден.";
 "auth.error.checkInput" = "Проверьте введённые данные.";
+"auth.session.checking" = "Проверяем сессию…";
+"auth.session.unavailable.title" = "Не удалось обновить сессию";
+"auth.session.unavailable.body" = "Проверьте подключение к интернету и попробуйте ещё раз.";
+"auth.session.unavailable.details" = "Технические детали: %@";
 "preview.image" = "Изображение";
 "preview.unknownSender" = "Неизвестный отправитель";
 "preview.message" = "Сообщение";
